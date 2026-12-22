@@ -1,4 +1,4 @@
-# Rebuilds the website from results.json on every push to main. It never calls a model.
+# Rebuilds the website from results.json and timeline.json on every push to main. It never calls a model.
 name: Publish the website
 
 on:

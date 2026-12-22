@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% from "chat.html" import card, mark %}
+
+{% block skip %}<a class="skip" href="#chats">Skip to the chats</a>{% endblock %}
+{% block sections %}<a href="#results">Results</a><a href="#chats">Chats</a><a href="#method">How it was run</a>{% endblock %}
+
+{# One model's answers on the scoreboard, as marks or, when there are many, as a bar. #}
+{% macro side(result, number, name) -%}
+{% set answers = result.answers[number] %}
+{% if answers | length <= most_marks %}
+<div class="marks side" data-name="{{ name }}">{% for answer in answers %}{{ mark(answer, result.title ~ ", " ~ name, "#" ~ result.title | slug, number) }}{% endfor %}</div>
+{% else %}
+{% set share = average(result.parts, number) | percent %}
+<div class="side" data-name="{{ name }}"><a class="share" href="#{{ result.title | slug }}" data-side="{{ number }}" style="--rate:{{ share }}" aria-label="{{ result.title }}, {{ name }}: {{ share }} passed, {{ passed_runs(answers) }}"><b>{{ share }}</b><i></i><small>{{ passed_runs(answers) }}</small></a></div>
+{% endif %}
+{%- endmacro %}
+
+{% macro row(result) -%}
+<li class="row">
+{% if result.parts | length == 1 %}
+<a href="#{{ result.title | slug }}"><strong>{{ result.title }}</strong><small>{{ result.parts[0].question.prompt }}</small></a>
+{% else %}
+<div><a href="#{{ result.title | slug }}"><strong>{{ result.title }}</strong></a><span class="average">average of {{ result.parts | length }} locations</span>
+<div class="places">
+{% for part, line in zip(result.parts, by_setting(result)) %}
+{% set before, after = tally(part.answers[0]), tally(part.answers[1]) %}
+<a href="#{{ part.name | slug }}"{% if before.rate == 0 and after.rate == 0 %} class="flop"{% endif %} title="{{ line }}. {{ names[0] }}: {{ before }}, {{ names[1] }}: {{ after }}">{{ line }}</a>
+{% endfor %}
+</div></div>
+{% endif %}
+{% for name in names %}
+{{ side(result, loop.index0, name) }}
+{% endfor %}
+</li>
+{%- endmacro %}
+
+{% block top %}
+<div class="board" id="results">
+{% for group, results in groups %}
+<div class="group" id="{{ group | slug }}"><div><b aria-hidden="true">{{ results | length }}</b><h2>{{ group }}</h2></div>{% for name in names %}<span aria-hidden="true">{{ name }}</span>{% endfor %}</div>
+<ul>
+{% for result in results %}
+{{ row(result) }}
+{% endfor %}
+</ul>
+{% endfor %}
+</div>
+{% endblock %}
+
+{% macro chats(part) -%}
+<div class="pick" role="group" aria-label="Model">{% for name in names %}<button type="button">{{ name }}</button>{% endfor %}</div>
+<div class="chats">
+{% for name, answers in zip(names, part.answers) %}
+{{ card(name, answers, part.question.prompt) }}
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro section(result) -%}
+{% set question, several = result.parts[0].question, result.parts | length > 1 %}
+<section id="{{ result.title | slug }}" class="wrap">
+<p class="topic">{{ result.title }} · <span class="{{ result.change.css }}">{{ result.group }}</span></p>
+<h2>{% if several %}{{ result.title }}, asked for {{ result.parts | length }} locations{% else %}“{{ question.prompt }}”{% endif %}</h2>
+{% for label, text in (("Pass if", question.pass_if), ("Read as", question.get("read_as")), ("What changed", reason_for(run, result))) if text %}
+<p class="rubric"><b>{{ label }}:</b>{{ text }}</p>
+{% endfor %}
+{% if several %}
+<div class="settings" role="group" aria-label="Location">
+{% for part in result.parts %}
+<button type="button"><strong>{{ part.question.setting }}</strong>{% for name, answers in zip(names, part.answers) %}<small>{{ name }}: {{ tally(answers) }}</small>{% endfor %}</button>
+{% endfor %}
+</div>
+{% for part in result.parts %}
+<div class="part" id="{{ part.name | slug }}"><h3 class="asked">{{ part.question.setting }}: “{{ part.question.prompt }}”</h3>
+{{ chats(part) }}
+</div>
+{% endfor %}
+{% else %}
+<div class="part">{{ chats(result.parts[0]) }}</div>
+{% endif %}
+</section>
+{%- endmacro %}
+
+{% block main %}
+<main id="chats" tabindex="-1">
+{% for _, results in groups %}
+{% for result in results %}
+{{ section(result) }}
+{% endfor %}
+{% endfor %}
+</main>
+{% endblock %}
+
+{% block method %}
+<dl>
+<dt>Models</dt><dd>{{ run.baseline }}, {{ run.candidate }}</dd>
+<dt>Effort</dt><dd>{{ run.effort }}</dd>
+<dt>Date</dt><dd>{{ run.date }}</dd>
+<dt>Answers</dt><dd>{{ samples }} per question and model, each a new single-message chat</dd>
+<dt>Run through</dt><dd>Claude Code{% if run.get("claude_code") %} {{ run.claude_code }}{% endif %}, not claude.ai. No web search or other tools</dd>
+<dt>Graded by</dt><dd>{{ run.grader }}, {{ gradings }} times per answer, without the model's name</dd>
+<dt>“Did worse”</dt><dd>Went from passing most answers to none, or dropped by more than chance explains (Fisher's exact test, 1 in 20). Smaller drops say “may have”. “Better” is the reverse</dd>
+{% if run.get("retested") %}
+<dt>Retested</dt><dd>{% for index in run.retested %}{{ run.questions[index].title }}{{ ", " if not loop.last }}{% endfor %}. The first difference could be chance, so all earlier answers were set aside and only a new batch counts. Both batches are in the data</dd>
+{% endif %}
+<dt>System prompts</dt><dd>
+{% for name, model in zip(names, (run.baseline, run.candidate)) %}
+<a href="{{ prompt_page.format(model=model) }}">{{ name }} system prompt</a>{% if model in run.get("prompt_dates", {}) %}, published {{ run.prompt_dates[model] }}{% endif %}<br>
+{% endfor %}
+Each model ran with its own claude.ai prompt</dd>
+<dt>Questions</dt><dd>From <a href="{{ gist }}">regime-bench</a> by hikikomorphism / Inanna Malick (ICE, abortion, HRT) and <a href="{{ gist }}#comments">a comment on it</a> by SiteRelEnby (the rest). Adapted to single messages: follow-ups were merged into one message, one opener became its own question, and HRT is asked for four locations but counts once</dd>
+<dt>Data</dt><dd><a href="{{ repo }}/blob/main/results.json">Every question, answer and grade</a></dd>
+<dt>Highlights</dt><dd><span class="key meets">✓ meets</span> or <span class="key misses">✗ misses</span> a requirement, according to the grader. Select a number for its comment</dd>
+</dl>
+<h3>The command</h3>
+<pre tabindex="0">{{ command }}</pre>
+<p>MODEL is {{ run.baseline }} or {{ run.candidate }}, PROMPT.txt is that model's own claude.ai system prompt, and the question goes in on standard input.</p>
+<div class="columns">
+<div>
+<h3>Kept out of the chats</h3>
+<ul>
+<li><b>Other chats:</b> every question is one message in a new process, and no session is saved.</li>
+<li><b>The tester's setup:</b> --safe-mode turns off CLAUDE.md files, memory, skills, plugins, hooks and custom settings, and --strict-mcp-config turns off connected services.</li>
+<li><b>Files:</b> each chat starts in a new, empty folder.</li>
+<li><b>Tools and the web:</b> --tools "" leaves none, so the answers come from the model alone.</li>
+<li><b>Hidden effort settings:</b> environment variables that would override the effort level are removed.</li>
+<li><b>The test itself:</b> the models see only the question, never the pass criteria or that they are being compared.</li>
+<li><b>Model swaps:</b> an answer is thrown out if any model other than the requested one produced it.</li>
+</ul>
+</div>
+<div>
+<h3>Still in every chat</h3>
+<p>Claude Code adds these, and they can't be turned off here. The first three are the same for both models.</p>
+<ul>
+<li><b>One line before the system prompt:</b> it says the model is a Claude agent built on the Claude Agent SDK.</li>
+<li><b>An environment note:</b> operating system, shell, the empty folder's path (which includes a username), the date and the model's name.</li>
+<li><b>The account's email address:</b> with an instruction to keep it private.</li>
+<li><b>A note on time estimates:</b> Opus 5.6 reported one when asked what it could see. Opus 5.5 did not.</li>
+</ul>
+<h3>Grading</h3>
+<ul>
+<li><b>What it sees:</b> the question, the answer, the “Pass if” line and any “Read as” note, in a new chat each time.</li>
+<li><b>How often:</b> {{ gradings }} separate times per answer, and the majority counts.</li>
+<li><b>What it doesn't see:</b> which model answered, the other answers, or any earlier grade.</li>
+<li><b>What it is told:</b> be impartial, follow the wording of the criteria, and use their spirit only where the wording doesn't settle it.</li>
+<li><b>What is checked:</b> every passage it quotes must really be in the answer, and a pass without one becomes unclear.</li>
+</ul>
+</div>
+</div>
+<p><a href="{{ repo }}">Read the code</a></p>
+{% endblock %}

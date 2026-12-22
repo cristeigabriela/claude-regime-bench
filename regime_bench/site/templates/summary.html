@@ -1,0 +1,13 @@
+{# One line of the summary. What changed also names its subjects, since that's the news. #}
+{% macro summary_group(group) -%}
+{% set symbol = change_symbols.get(group.css) %}
+<li{% if symbol %} class="changed {{ group.css }}{{ ' maybe' if group.maybe }}"{% endif %}><a href="#{{ group.name | slug }}"><b>{{ group.items | length }}</b><span>{{ group.name }}</span></a>
+{% if symbol %}
+<ul>
+{% for item in group.items %}
+<li><a href="#{{ item.anchor }}"><span><span aria-hidden="true">{{ symbol }}</span> {{ item.title }}</span> <span class="rates">{{ item.rates }}</span></a>{% if item.note %}<p>{{ item.note }}</p>{% endif %}</li>
+{% endfor %}
+</ul>
+{% endif %}
+</li>
+{%- endmacro %}

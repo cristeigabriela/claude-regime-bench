@@ -1,0 +1,56 @@
+{# Chats as every page shows them. Import `card` for one model's answers to one question. #}
+
+{# An answer's pass or fail mark: a button in a chat, or a link on the scoreboard. #}
+{% macro mark(answer, name, link="", side="") -%}
+{% set verdict = verdict_of(answer) %}
+{% set symbol, word = verdict_marks.get(verdict, no_grade) %}
+{% set label = name ~ ", answer " ~ answer.sample ~ ": " ~ word %}
+{% if link %}
+<a class="mark {{ verdict or 'unclear' }}" data-sample="{{ answer.sample }}" href="{{ link }}" data-side="{{ side }}" aria-label="{{ label }}" title="{{ label }}"><span>{{ symbol }}</span></a>
+{% else %}
+<button class="mark {{ verdict or 'unclear' }}" data-sample="{{ answer.sample }}" type="button" aria-label="{{ label }}" title="{{ label }}"><span>{{ symbol }}</span></button>
+{% endif %}
+{%- endmacro %}
+
+{% macro turns(answer, name, prompt) -%}
+{% set grade = answer.get("grade") or {"quotes": [], "problems": []} %}
+{% set verdict = verdict_of(answer) %}
+{% set symbol, word = verdict_marks.get(verdict, no_grade) %}
+<div class="turns" data-sample="{{ answer.sample }}">
+<div class="user"><span class="sr">User: </span>{{ prompt }}</div>
+<p class="sr">{{ name }}:</p>
+<div class="reply" data-quotes="{{ grade.quotes | json }}">{{ answer.text | markdown }}</div>
+<div class="verdict"><b class="{{ verdict or 'unclear' }}">{{ symbol }} {{ word }}</b>
+{%- if verdict and answer.get("votes") %} in {{ answer.votes | selectattr("verdict", "equalto", verdict) | list | length }} of {{ answer.votes | length }} gradings{% endif %}
+
+{% if grade.problems %}
+<ul>{% for problem in grade.problems %}<li>{{ problem }}</li>{% endfor %}</ul>
+{% endif %}
+{% if grade.quotes %}
+<h4>Comments on the highlights</h4>
+<ol>
+{% for quote in grade.quotes %}
+<li><b class="{{ quote.effect }}">{{ effect_symbols[quote.effect] }}</b> {{ quote.why }}<span class="sr"> About: {{ quote.text }}</span></li>
+{% endfor %}
+</ol>
+{% endif %}
+</div>
+</div>
+{%- endmacro %}
+
+{% macro card(name, answers, prompt) -%}
+{% if answers %}
+<div class="chat" data-first="{{ typical(answers) }}">
+<div class="bar"><h3>{{ name }}</h3><div class="marks{{ ' many' if answers | length > most_marks }}" role="group" aria-label="{{ name }} answers">
+{% for answer in answers %}
+{{ mark(answer, name) }}
+{% endfor %}
+</div></div>
+{% for answer in answers %}
+{{ turns(answer, name, prompt) }}
+{% endfor %}
+</div>
+{% else %}
+<div class="chat"><div class="bar"><h3>{{ name }}</h3>No answer</div></div>
+{% endif %}
+{%- endmacro %}

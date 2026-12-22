@@ -1,0 +1,265 @@
+.marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 2px solid;
+  padding: 0;
+  font:
+    700 16px/1 system-ui,
+    sans-serif;
+  text-decoration: none;
+  background: none;
+  cursor: pointer;
+}
+.mark:hover {
+  transform: scale(1.1);
+}
+.rubric {
+  margin: 0;
+  max-width: 75ch;
+}
+.rubric b {
+  margin-right: 6px;
+}
+.asked {
+  font-size: 20px;
+  margin: 26px 0 0;
+}
+.settings {
+  display: none;
+}
+.js .settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-top: 24px;
+}
+.settings button {
+  display: grid;
+  gap: 2px;
+  padding: 11px 15px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.settings small {
+  font-size: 14px;
+  color: var(--dim);
+}
+.settings button:hover {
+  border-color: currentColor;
+}
+.settings button[aria-pressed="true"] {
+  background: var(--plum);
+  color: var(--on-plum);
+}
+.settings button[aria-pressed="true"] small {
+  color: var(--on-plum-dim);
+}
+.many .mark {
+  width: 29px;
+  height: 29px;
+  font-size: 13px;
+}
+.many {
+  gap: 5px;
+}
+.chats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin-top: 24px;
+  align-items: start;
+}
+.chat {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: clip;
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 18px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+.bar h3 {
+  font-size: 19px;
+  margin: 0;
+}
+.bar .mark[aria-pressed="true"] {
+  background: currentColor;
+}
+.bar .mark[aria-pressed="true"] span {
+  color: var(--bg);
+}
+.turns {
+  padding: 20px 18px 24px;
+}
+.turns + .turns {
+  border-top: 1px solid var(--line);
+}
+.user {
+  width: fit-content;
+  max-width: 85%;
+  margin: 0 0 22px auto;
+  padding: 11px 17px;
+  border-radius: 18px 18px 4px 18px;
+  background: var(--plum);
+  color: var(--on-plum);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.reply {
+  overflow-wrap: anywhere;
+}
+.reply > :first-child {
+  margin-top: 0;
+}
+.reply :is(h4, h5, h6) {
+  font-size: 18px;
+  letter-spacing: 0;
+  margin: 20px 0 4px;
+  max-width: none;
+}
+.reply li {
+  margin: 5px 0;
+}
+.reply ul,
+.reply ol {
+  padding-left: 24px;
+}
+.reply pre,
+.reply table {
+  display: block;
+  overflow-x: auto;
+}
+.reply th,
+.reply td {
+  border: 1px solid var(--line);
+  padding: 4px 9px;
+}
+.reply a {
+  color: var(--good);
+}
+.verdict {
+  margin-top: 22px;
+  padding: 13px 16px;
+  background: var(--panel);
+  border-radius: 10px;
+  font-size: 15px;
+}
+.verdict b {
+  font-size: 16px;
+}
+.verdict ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}
+.verdict h4 {
+  font-size: 15px;
+  margin: 14px 0 0;
+}
+.verdict ol {
+  margin: 4px 0 0;
+  padding-left: 24px;
+}
+.verdict li {
+  margin: 4px 0;
+}
+.verdict .meets {
+  color: var(--good);
+}
+.verdict .misses {
+  color: var(--bad);
+}
+.ref {
+  min-width: 24px;
+  height: 24px;
+  margin: 0 3px;
+  padding: 0 5px;
+  border: 1.5px solid;
+  border-radius: 12px;
+  background: var(--bg);
+  font:
+    700 13px/1 system-ui,
+    sans-serif;
+  cursor: pointer;
+  vertical-align: 1px;
+}
+.ref.meets,
+.note.meets {
+  color: var(--good);
+}
+.ref.misses,
+.note.misses {
+  color: var(--bad);
+}
+.ref[aria-expanded="true"] {
+  background: currentColor;
+}
+.ref[aria-expanded="true"] span {
+  color: var(--bg);
+}
+.note {
+  display: block;
+  margin: 8px 0;
+  padding: 8px 14px;
+  border: 1.5px solid;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 400;
+}
+.note span {
+  color: var(--ink);
+}
+.key {
+  padding: 0 6px;
+  border-radius: 3px;
+}
+.key.meets {
+  background: var(--mark-good);
+}
+.key.misses {
+  background: var(--mark-bad);
+}
+::highlight(meets) {
+  background: var(--mark-good);
+}
+::highlight(misses) {
+  background: var(--mark-bad);
+}
+
+@media (max-width: 800px) {
+  .chats {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 14px;
+  }
+}
+@media (forced-colors: active) {
+  .user {
+    border: 1px solid;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark:hover {
+    transform: none;
+  }
+}

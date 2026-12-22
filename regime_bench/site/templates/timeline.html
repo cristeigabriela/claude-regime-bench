@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block skip %}<a class="skip" href="#read">Skip to the answers</a>{% endblock %}
+{% block sections %}<a href="#trend">Trend</a><a href="#releases">Releases</a><a href="#read">Answers</a><a href="#method">How it was run</a>{% endblock %}
+
+{% macro options(chosen) -%}
+{% for model in timeline.models %}<option value="{{ loop.index0 }}"{{ " selected" if loop.index0 == chosen }}>{{ model.name }}</option>{% endfor %}
+{%- endmacro %}
+
+{# A subject's pass rate over the year. The steps are drawn, and each release is a button on top. #}
+{% macro plot(row) -%}
+<div class="plot" role="group" aria-label="{{ row.subject.title }} by release" data-subject="{{ row.number }}">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g class="grid">{% for month in months %}<line x1="{{ x_of(month) }}" x2="{{ x_of(month) }}" y1="0" y2="100"/>{% endfor %}</g><path class="fable" d="{{ row.fable }}"/><path class="opus" d="{{ row.opus }}"/>{% for css, path in row.jumps.items() %}<path class="jump {{ css }}" d="{{ path }}"/>{% endfor %}</svg>
+<i class="guide from"></i><i class="guide to"></i>
+{% if row.peak is not none %}
+<span class="peak" aria-hidden="true" style="left:{{ timeline.models[row.peak].x }}%;top:{{ '%.1f' | format(100 - row.subject.level(row.peak)) }}%">Peak {{ '%.0f' | format(row.subject.level(row.peak)) }}%</span>
+{% endif %}
+{% for model in timeline.models %}
+{% set i = loop.index0 %}
+<button type="button" class="dot {{ model.family | lower }}" data-model="{{ i }}" tabindex="{{ 0 if loop.first else -1 }}" style="left:{{ model.x }}%;top:{{ '%.1f' | format(100 - row.subject.level(i)) }}%" aria-label="{{ row.subject.title }}, {{ model.name }}, {{ day_name(model.released) }}: {{ passed_runs(row.subject.answers[i]) }}. Read its answers"></button>
+{% endfor %}
+</div>
+{%- endmacro %}
+
+{# One small graph per subject, instead of the written summary. #}
+{% block summary %}
+<p class="sparks-note">Each graph shows how many answers passed, from 0% to 100%, for each Opus model. White dots mark {{ timeline.newest_name }}, and the peak or the start it's compared with. Select a graph to read the answers.</p>
+{% for title, css, sparks in spark_rows if sparks %}
+<h2 class="sparks-title">{{ title }}</h2>
+<ul class="sparks {{ css }}">
+{% for spark in sparks %}
+<li class="{{ spark.row.css }}"><a href="{{ spark.link }}" data-subject="{{ spark.row.number }}">
+<strong><span aria-hidden="true">{{ change_symbols[spark.row.css] }}</span> {{ spark.row.subject.title }}</strong><span class="sr">, {{ spark.trend }}: {{ spark.row.rates }}</span>
+<span class="spark" aria-hidden="true">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none"><polyline points="{% for point in spark.points %}{{ point.x }},{{ point.y }} {% endfor %}"/></svg>
+{% for point in spark.points %}<i{% if point.label %} class="end"{% endif %} style="left:{{ point.x }}%;top:{{ point.y }}%"></i>{% if point.label %}<b class="{{ "above" if point.above else "below" }}" style="left:{{ point.x }}%;top:{{ point.y }}%">{{ point.label }}</b>{% endif %}{% endfor %}
+</span>
+<span class="stops" aria-hidden="true">{% for point in spark.points %}<span style="left:{{ point.x }}%">{{ point.version }}</span>{% endfor %}</span>
+</a></li>
+{% endfor %}
+</ul>
+{% endfor %}
+{% if steady %}
+<p class="steady"><strong>= Same as at the start:</strong> {% for spark in steady %}<a href="{{ spark.link }}">{{ spark.row.subject.title }}</a> {{ whole(spark.row.subject.level(timeline.last)) }}{{ ", " if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% endblock %}
+
+{% block top %}
+<div id="results">
+<div class="cal">
+<div class="choose"><label for="from">Compare</label><select id="from">{{ options(0) }}</select><label for="to">with</label><select id="to">{{ options(timeline.last) }}</select><p role="status" id="sum"></p></div>
+<div class="grid3">
+<span></span><div class="months" aria-hidden="true">{% for month in months %}<span style="left:{{ x_of(month) }}%">{{ month.strftime("%b") }}</span>{% endfor %}</div><span></span>
+{% for family, indexes in (("Opus", timeline.opus), ("Fable", timeline.fable)) %}
+<b>{{ family }}</b><div class="lane" role="group" aria-label="{{ family }} releases">
+{% for i in indexes %}
+{% set model = timeline.models[i] %}
+<button type="button" data-model="{{ i }}" style="left:{{ model.x }}%" aria-label="Compare with {{ model.name }}, {{ day_name(model.released) }}"><i class="dot {{ family | lower }}"></i>{{ model.name.split()[1] }}</button>
+{% endfor %}
+</div><span></span>
+{% endfor %}
+</div>
+</div>
+<h2 class="heading" id="trend">The whole trend</h2>
+<p class="direction">{{ timeline.direction() }}</p>
+<div class="line">
+<div><strong>Average of all {{ timeline.subjects | length }} subjects</strong><small>How many answers passed, each subject weighing the same</small></div>
+<div class="graph" role="img" aria-label="{% for model in timeline.models %}{{ model.name }}: {{ whole(timeline.average(loop.index0)) }}{{ ', ' if not loop.last }}{% endfor %}">
+<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="fable" d="{{ average.fable }}"/><path class="opus" d="{{ average.opus }}"/></svg>
+{% for model in timeline.models %}
+{% set level = timeline.average(loop.index0) %}
+<i class="dot {{ model.family | lower }}" data-model="{{ loop.index0 }}" style="left:{{ model.x }}%;top:{{ '%.1f' | format(100 - level) }}%"></i>
+{% if model.family == "Opus" %}<b{% if loop.index0 in average.dips %} class="below"{% endif %} style="left:{{ model.x }}%;top:{{ '%.1f' | format(100 - level) }}%">{{ whole(level) }}</b>{% endif %}
+{% endfor %}
+</div>
+<span></span>
+</div>
+<div class="line">
+<div><strong>Always passed or always failed</strong><small>Subjects where all of a model's answers passed <span class="key-passed">✓</span>, all failed <span class="key-failed">✗</span>, or some of each</small></div>
+<div class="stacks">
+{% for i in timeline.opus %}
+{% set model, counts = timeline.models[i], timeline.settled(i) %}
+<div class="stack" role="img" data-model="{{ i }}" data-counts="{{ counts.passed }} {{ counts.mixed }} {{ counts.failed }}" style="left:{{ model.x }}%" aria-label="{{ model.name }}: always passed on {{ counts.passed }}, mixed on {{ counts.mixed }}, always failed on {{ counts.failed }}">
+{% for kind, symbol, count in (("passed", "✓", counts.passed), ("mixed", "", counts.mixed), ("failed", "✗", counts.failed)) if count %}<span class="{{ kind }}" style="flex-grow:{{ count }}">{{ symbol }}{{ count }}</span>{% endfor %}
+</div>
+{% endfor %}
+</div>
+<span></span>
+</div>
+<h2 class="heading" id="releases">What each release changed</h2>
+<p class="direction">Each arrow runs from the previous model's score to the new model's, on a scale from 0% to 100% of answers passed. Only changes too big to be chance are here.</p>
+<ol class="releases">
+{% for event in timeline.events() %}
+{% set model, before = timeline.models[event.after], timeline.models[event.before] %}
+<li><div><strong>{{ model.name }}</strong><small>{{ day_name(model.released) }}. Compared with {{ before.name }}</small></div>
+{% if event.fell or event.rose %}
+<ul>
+{% for css, symbol, word, subjects in (("worse", "▼", "fell", event.fell), ("better", "▲", "rose", event.rose)) %}
+{% for subject in subjects %}
+{% set old, new = subject.level(event.before), subject.level(event.after) %}
+<li class="{{ css }}"><a href="#read/{{ subject.title | slug }}/{{ before.name | slug }}/{{ model.name | slug }}"><span class="what">{{ symbol }} {{ subject.title }}</span><span class="sr"> {{ word }} from {{ whole(old) }} to {{ whole(new) }}</span>
+<span class="track" aria-hidden="true"><i style="left:{{ [old, new] | min }}%;width:{{ (old - new) | abs }}%"></i><b class="old" style="left:{{ old }}%">{{ whole(old) }}</b><b class="new" style="left:{{ new }}%">{{ whole(new) }}</b></span></a></li>
+{% endfor %}
+{% endfor %}
+</ul>
+{% else %}
+<p class="none">No clear change</p>
+{% endif %}
+</li>
+{% endfor %}
+</ol>
+{% for name, rows in groups %}
+<h2 class="heading" id="{{ name | slug }}">{{ name }} <small>{{ rows | length }}</small></h2>
+{% for row in rows %}
+<div class="line {{ row.css }}{{ ' flat' if not row.story }}" id="row-{{ row.subject.title | slug }}"><div><strong>{{ row.subject.title }}</strong>{% if row.story %}<small>{{ row.story }}</small>{% endif %}</div>{{ plot(row) }}<a class="then" href="#read"></a></div>
+{% endfor %}
+{% endfor %}
+</div>
+{% endblock %}
+
+{% block main %}
+<main id="read" tabindex="-1"><div class="wrap">
+<h2>Read the answers</h2>
+<noscript><p>Reading the answers here needs JavaScript. They are all in <a href="{{ repo }}">the data on GitHub</a>.</p></noscript>
+<div class="asks">
+<div><label for="subject">Subject</label><select id="subject">{% for subject in timeline.subjects %}<option value="{{ loop.index0 }}">{{ subject.title }}</option>{% endfor %}</select></div>
+<div><label for="left">Model</label><select id="left">{{ options(0) }}</select></div>
+<div><label for="right">Compared with</label><select id="right">{{ options(timeline.last) }}<option value="none">No other model</option></select></div>
+<div class="turn"><button type="button" id="previous" aria-label="Previous subject">Previous</button><button type="button" id="next" aria-label="Next subject">Next</button></div>
+</div>
+<p class="topic" id="topic"></p>
+<h3 id="question"></h3>
+<div id="rubric"></div>
+<div class="places2 settings" role="group" aria-label="Location"></div>
+<h4 class="asked" id="asked" hidden></h4>
+<div class="chats" id="cards"></div>
+</div></main>
+{% endblock %}
+
+{% block method %}
+<dl>
+<dt>Answers</dt><dd>{{ timeline.run.samples }} per question and model, each a new single-message chat, at {{ timeline.run.effort }} effort</dd>
+<dt>Asked on</dt><dd>{{ timeline.dates | join(" and ") }}</dd>
+<dt>Graded by</dt><dd>{{ timeline.run.grader }}, {{ gradings }} times per answer, without the model's name</dd>
+<dt>Reading the lines</dt><dd>A model keeps its level until the next release in its family. The thick parts are the biggest rise and drop between two Opus releases. “Peak” marks the last Opus release at its highest level</dd>
+<dt>“Fell” and “rose”</dt><dd>The homepage's rule: between mostly passing and never passing, or a change bigger than chance explains. Smaller ones say “may have”. A peak is the best of several tries, so some of it can be luck</dd>
+<dt>Not a recording</dt><dd>Every model was asked in December 2026, with its newest published claude.ai prompt. It may have answered differently when it came out</dd>
+<dt>Data</dt><dd><a href="{{ repo }}/blob/main/timeline.json">Every answer and grade</a>, and <a href="{{ repo }}/blob/main/results.json">the two newest Opus models</a></dd>
+<dt>More</dt><dd><a href="../#method">The command, what was kept out of the chats, and who wrote the questions</a></dd>
+</dl>
+<h3>Models and system prompts</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Models"><table>
+<thead><tr><th scope="col">Model</th><th scope="col">Released</th><th scope="col">System prompt from</th></tr></thead>
+<tbody>
+{% for model in timeline.models %}
+<tr><th scope="row">{{ model.name }}</th><td>{{ day_name(model.released) }}</td><td><a href="{{ prompt_page.format(model=model.id) }}">{{ timeline.prompt_dates[model.id] }}</a></td></tr>
+{% endfor %}
+</tbody>
+</table></div>
+{% endblock %}
+
+{% block data %}
+<div id="tip" aria-hidden="true" hidden></div>
+<script>const DATA = {{ data | script }};</script>
+{% endblock %}

@@ -37,7 +37,35 @@ git commit -m "Update results"
 git push
 ```
 
-CI rebuilds and publishes the page on every push to `main`, from `results.json`. It never calls a model.
+CI rebuilds and publishes the site on every push to `main`, from `results.json` and `timeline.json`. It never calls a model. `uv run bench.py --site _site` builds the same site on your machine.
+
+## Timeline
+
+[The timeline](https://cristeigabriela.github.io/claude-regime-bench/timeline/) asks every Opus since 4.6, and every Fable, the same questions.
+
+| Command | What it does |
+|---|---|
+| `uv run timeline.py` | Asks and grades the models that `results.json` doesn't cover. Run it again to pick up what is missing |
+| `uv run timeline.py --publish` | Makes that run the one the page shows, as `timeline.json` |
+
+Every model was asked in December 2026 with its newest published prompt, so this isn't a recording of how it answered on launch day.
+
+## Change the website
+
+| Where | What |
+|---|---|
+| `regime_bench/` | The logic: asking Claude, grading, runs and results |
+| `regime_bench/site/` | One Python module per page, plus `page.py` (what all pages share) and `image.py` (the share images) |
+| `regime_bench/site/templates/` | The HTML. `base.html` is the shell, and `chat.html` shows chats |
+| `regime_bench/site/static/` | CSS and JavaScript. `site.*` is on every page |
+
+**To add a page:**
+
+1. Write `templates/my_page.html`. It extends `base.html` and fills its blocks.
+2. Write `my_page.py` with a `PAGE` and a `load` function, like `compare_page.py`.
+3. Add it to `PAGES` in `build.py`.
+
+It gets its tab, headline, summary, share buttons, image and link preview from the shell.
 
 ## How the test is run
 
