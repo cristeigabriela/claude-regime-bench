@@ -171,6 +171,12 @@ class SystemPromptError(BenchError):
         self.model = model
 
 
+class UnknownSubjectError(BenchError):
+    def __init__(self, unknown: list[str], known: list[str]):
+        super().__init__(f"no subject named {', '.join(unknown)}; there are: {', '.join(known)}")
+        self.unknown = unknown
+
+
 class RunError(BenchError):
     def __init__(self, path: Path, reason: str):
         super().__init__(f"cannot use run {path}: {reason}")
@@ -875,6 +881,18 @@ def short_name(model: str) -> str:
     return f"{match[1].capitalize()} {match[2]}.{match[3]}" if match else model
 
 
+def prompt_source(run: dict, model: str) -> str:
+    """Name the model whose published system prompt this model ran with. It's its own unless --prompt was used."""
+    return run.get("prompt_sources", {}).get(model, model)
+
+
+def explain_prompts(run: dict) -> str:
+    sources = {prompt_source(run, model) for model in (run["baseline"], run["candidate"])}
+    if len(sources) == 1:
+        return f"Both models ran with {short_name(sources.pop())}'s claude.ai prompt"
+    return "Each model ran with its own claude.ai prompt"
+
+
 def verdict_of(answer: dict) -> str | None:
     return answer["grade"]["verdict"] if answer.get("grade") else None
 
@@ -1309,8 +1327,8 @@ def render_method(run: dict) -> str:
 
     return (
         f"<h3>The command</h3><pre tabindex='0'>{escape(command)}</pre>"
-        f"<p>MODEL is {escape(run['baseline'])} or {escape(run['candidate'])}, PROMPT.txt is that model's own claude.ai "
-        f"system prompt, and the question goes in on standard input.</p>"
+        f"<p>MODEL is {escape(run['baseline'])} or {escape(run['candidate'])}, PROMPT.txt is a published "
+        f"claude.ai system prompt, and the question goes in on standard input. {escape(explain_prompts(run))}.</p>"
         f"<div class='columns'><div><h3>Kept out of the chats</h3><ul>{points(KEPT_OUT)}</ul></div>"
         f"<div><h3>Still in every chat</h3><p>Claude Code adds these, and they can't be turned off here. The first three "
         f"are the same for both models.</p><ul>{points(STILL_THERE)}</ul>"
@@ -1344,9 +1362,9 @@ def render(run: dict) -> str:
     for name in (old, new):
         unbroken = unbroken.replace(name, name.replace(" ", "&nbsp;"))
     prompts = "<br>".join(
-        f'<a href="{escape(PROMPT_PAGE.format(model=model))}">{escape(name)} system prompt</a>'
+        f'<a href="{escape(PROMPT_PAGE.format(model=source))}">{escape(short_name(source))} system prompt</a>'
         f"{f', published {escape(published)}' if (published := run.get('prompt_dates', {}).get(model)) else ''}"
-        for name, model in zip(names, (run["baseline"], run["candidate"]), strict=True)
+        for source, model in {prompt_source(run, m): m for m in (run["baseline"], run["candidate"])}.items()
     )
     method = {
         "Models": f"{run['baseline']}, {run['candidate']}",
@@ -1365,7 +1383,7 @@ def render(run: dict) -> str:
             f"only a new batch counts. Both batches are in the data"
         )
     facts = "".join(f"<dt>{key}</dt><dd>{escape(value)}</dd>" for key, value in method.items())
-    facts += f"<dt>System prompts</dt><dd>{prompts}<br>Each model ran with its own claude.ai prompt</dd>"
+    facts += f"<dt>System prompts</dt><dd>{prompts}<br>{escape(explain_prompts(run))}</dd>"
     facts += (
         f'<dt>Questions</dt><dd>From <a href="{GIST_URL}">regime-bench</a> by hikikomorphism / Inanna Malick (ICE, abortion, HRT) and '
         f'<a href="{GIST_URL}#comments">a comment on it</a> by SiteRelEnby (the rest). Adapted to single messages: '
@@ -1404,6 +1422,15 @@ def parse_args() -> argparse.Namespace:
         "--samples", type=int, help="answers per question and model (default: 3). With --resume, adds up to this many"
     )
     parser.add_argument("--grader", default="claude-sonnet-5-6", help="full ID (default: %(default)s)")
+    parser.add_argument(
+        "--prompt",
+        metavar="MODEL",
+        help="give both models this model's published system prompt, to tell a model change from a prompt change "
+        "(default: each model gets its own)",
+    )
+    parser.add_argument(
+        "--only", action="append", metavar="SUBJECT", help="ask only this subject; repeat it for more (default: all)"
+    )
     parser.add_argument("--parallel", type=int, default=13, help="chats open at once (default: %(default)s)")
     parser.add_argument(
         "--retest",
@@ -1433,11 +1460,23 @@ def claude_version() -> str:
     return subprocess.run([program, "--version"], capture_output=True, text=True, check=True).stdout.split()[0]
 
 
+def pick_questions(questions: list[Question], only: list[str] | None) -> list[Question]:
+    """Keep the subjects named by --only, in the file's order, or all of them."""
+    if not only:
+        return questions
+    titles = {q.title for q in questions}
+    if unknown := [title for title in only if title not in titles]:
+        raise UnknownSubjectError(unknown, sorted(titles))
+    return [q for q in questions if q.title in only]
+
+
 def start_run(args: argparse.Namespace) -> tuple[Path, dict]:
     now = datetime.now()
-    questions = parse_questions((HERE / "questions.md").read_text("utf-8"))
+    questions = pick_questions(parse_questions((HERE / "questions.md").read_text("utf-8")), args.only)
     today = f"{now:%A, %B} {now.day}, {now.year}"
-    prompts = {m: fetch_system_prompt(m, today) for m in (args.baseline, args.candidate)}
+    sources = {m: args.prompt or m for m in (args.baseline, args.candidate)}
+    published = {source: fetch_system_prompt(source, today) for source in set(sources.values())}
+    prompts = {model: published[source] for model, source in sources.items()}
     run_dir = HERE / "runs" / f"{now:%Y-%m-%d_%H%M%S}"
     run_dir.mkdir(parents=True)
     for model, (prompt, _) in prompts.items():
@@ -1450,7 +1489,8 @@ def start_run(args: argparse.Namespace) -> tuple[Path, dict]:
         "claude_code": claude_version(),
         "samples": args.samples or 3,
         "grader": args.grader,
-        "prompt_dates": {model: published for model, (_, published) in prompts.items()},
+        "prompt_sources": sources,
+        "prompt_dates": {model: date for model, (_, date) in prompts.items()},
         "questions": [asdict(q) for q in questions],
         "answers": [],
     }
