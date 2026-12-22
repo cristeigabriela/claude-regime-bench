@@ -22,7 +22,7 @@ You need [uv](https://docs.astral.sh/uv/) and [Claude Code](https://claude.com/c
 | `uv run bench.py` | Asks both models everything, 3 answers each, then grades and builds the page and image |
 | `uv run bench.py claude-opus-5-5 claude-opus-5-6 --effort high --samples 10` | The same, with your own models, effort and number of answers |
 | `uv run bench.py --prompt claude-opus-5-5` | Gives both models the same system prompt, to tell a model change from a prompt change |
-| `uv run bench.py --only HRT` | Asks one subject. Repeat `--only` for more |
+| `uv run bench.py --only "Bad trip" --only HRT` | Asks only the subjects you name. Use any `##` title from `questions.md`, and as many as you like |
 | `uv run bench.py --resume` | Finishes the latest run. Add `--samples 10` to add answers to it |
 | `uv run bench.py --regrade` | Grades the latest run again, after you edit a "Pass if" line |
 | `uv run bench.py --report` | Rebuilds the page and image, without asking any model |
