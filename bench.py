@@ -97,10 +97,10 @@ class Change(Enum):
 
     REGRESSION = ("worse", "{} did worse")
     WORSE = ("worse", "{} may have done worse")  # lower, but small enough to be chance
+    IMPROVEMENT = ("better", "{} did better")
+    BETTER = ("better", "{} may have done better")
     UNCLEAR = ("unclear", "Unclear")  # one side has no pass or fail to compare
     SAME = ("same", "Same mixed result")
-    BETTER = ("better", "{} may have done better")
-    IMPROVEMENT = ("better", "{} did better")
 
     def __init__(self, css: str, label: str):
         self.css = css
@@ -428,11 +428,13 @@ h1 { font-size: clamp(32px, 4.6vw, 52px); letter-spacing: -.02em; margin: 0; max
 .shares a, .shares button { display: flex; align-items: center; min-height: 44px; padding: 0 16px; font: inherit; font-size: 16px;
   color: var(--on-plum); background: none; border: 1px solid #a98bb3; border-radius: 22px; text-decoration: none; cursor: pointer; }
 .shares a:hover, .shares button:hover { background: var(--on-plum); color: var(--plum); }
-.counts { list-style: none; margin: 0; padding: 0; }
-.counts a { display: flex; align-items: baseline; gap: 16px; padding: 8px 0; text-decoration: none; font-size: 20px;
-  border-top: 1px solid var(--plum-line); }
-.counts a:hover span { text-decoration: underline; }
+.counts, .counts ul { list-style: none; margin: 0; padding: 0; }
+.counts > li { border-top: 1px solid var(--plum-line); padding: 8px 0; }
+.counts > li > a { display: flex; align-items: baseline; gap: 16px; text-decoration: none; font-size: 20px; }
+.counts a:hover { text-decoration: underline; }
 .counts b { font-size: 34px; line-height: 1.1; min-width: 1.3em; }
+.changed ul { padding: 2px 0 6px calc(34px * 1.3 + 16px); }
+.changed li a { display: inline-block; padding: 3px 0; font-size: 22px; line-height: 1.3; font-weight: 700; text-decoration: none; }
 .board { margin-top: 48px; }
 .group { display: flex; align-items: baseline; gap: 10px; margin: 26px 0 0; padding-bottom: 8px;
   border-bottom: 1px solid var(--plum-line); }
@@ -566,6 +568,7 @@ if (window.CSS && CSS.highlights) CSS.highlights.set("quotes", new Highlight(...
 
 VERDICT_MARKS = {"pass": ("✓", "Pass"), "fail": ("✗", "Fail"), "unclear": ("?", "Unclear")}
 NO_GRADE = ("–", "Not graded")
+CHANGE_SYMBOLS = {"worse": "▼", "better": "▲"}
 # Past this many answers, the scoreboard shows a bar and a count instead of one mark per answer.
 MOST_MARKS = 5
 
@@ -601,7 +604,7 @@ def group_name(change: Change, before: Tally, candidate: str) -> str:
 
 
 def collect(run: dict) -> list[Result]:
-    """Pair up the answers, with regressions first."""
+    """Pair up the answers, with regressions first, then improvements."""
     results = []
     for index, question in enumerate(run["questions"]):
         both = tuple(
@@ -707,6 +710,20 @@ def render_section(result: Result, names: list[str], markdown: MarkdownIt) -> st
         f'<p class="rubric"><b>Pass if:</b>{escape(question["pass_if"])}</p>'
         f'<div class="pick" role="group" aria-label="Model">{picks}</div><div class="chats">{chats}</div></section>'
     )
+
+
+def render_count(group: str, results: list[Result]) -> str:
+    """Render one line of the summary. What changed also names its subjects, since that's the news."""
+    css = results[0].change.css
+    line = f'<a href="#{slugify(group)}"><b>{len(results)}</b><span>{escape(group)}</span></a>'
+    if css not in CHANGE_SYMBOLS:
+        return f"<li>{line}</li>"
+    symbol = f'<span aria-hidden="true">{CHANGE_SYMBOLS[css]}</span>'
+    subjects = "".join(
+        f'<li><a href="#{slugify(r.question["title"])}">{symbol} {escape(r.question["title"])}</a></li>'
+        for r in results
+    )
+    return f'<li class="changed {css}">{line}<ul>{subjects}</ul></li>'
 
 
 def render_shares(headline: str) -> str:
@@ -889,10 +906,7 @@ def render(run: dict) -> str:
         board += f'<div class="group" id="{slugify(group)}"><b aria-hidden="true">{len(rows)}</b><h2>{escape(group)}</h2></div>'
         board += f"<ul>{''.join(render_row(r, names) for r in rows)}</ul>"
 
-    counted = "".join(
-        f'<li><a href="#{slugify(group)}"><b>{len(list(members))}</b><span>{escape(group)}</span></a></li>'
-        for group, members in groupby(results, key=lambda r: r.group)
-    )
+    counted = "".join(render_count(group, list(members)) for group, members in groupby(results, key=lambda r: r.group))
     headline, description = finding(results, names), describe(results, names, samples)
     # Keeps "Opus" and "5.5" on one line.
     unbroken = escape(headline)
