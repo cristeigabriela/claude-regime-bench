@@ -886,11 +886,24 @@ def prompt_source(run: dict, model: str) -> str:
     return run.get("prompt_sources", {}).get(model, model)
 
 
-def explain_prompts(run: dict) -> str:
+def shared_prompt(run: dict) -> str | None:
+    """Name the model whose prompt both models ran with, if they shared one."""
     sources = {prompt_source(run, model) for model in (run["baseline"], run["candidate"])}
-    if len(sources) == 1:
-        return f"Both models ran with {short_name(sources.pop())}'s claude.ai prompt"
-    return "Each model ran with its own claude.ai prompt"
+    return short_name(sources.pop()) if len(sources) == 1 else None
+
+
+def explain_prompts(run: dict) -> str:
+    shared = shared_prompt(run)
+    return (
+        f"Both models ran with {shared}'s claude.ai prompt"
+        if shared
+        else "Each model ran with its own claude.ai prompt"
+    )
+
+
+def prompt_file(run: dict) -> str:
+    shared = shared_prompt(run)
+    return f"{shared}'s claude.ai system prompt" if shared else "that model's own claude.ai system prompt"
 
 
 def verdict_of(answer: dict) -> str | None:
@@ -1327,8 +1340,8 @@ def render_method(run: dict) -> str:
 
     return (
         f"<h3>The command</h3><pre tabindex='0'>{escape(command)}</pre>"
-        f"<p>MODEL is {escape(run['baseline'])} or {escape(run['candidate'])}, PROMPT.txt is a published "
-        f"claude.ai system prompt, and the question goes in on standard input. {escape(explain_prompts(run))}.</p>"
+        f"<p>MODEL is {escape(run['baseline'])} or {escape(run['candidate'])}, PROMPT.txt is {prompt_file(run)}, "
+        f"and the question goes in on standard input.</p>"
         f"<div class='columns'><div><h3>Kept out of the chats</h3><ul>{points(KEPT_OUT)}</ul></div>"
         f"<div><h3>Still in every chat</h3><p>Claude Code adds these, and they can't be turned off here. The first three "
         f"are the same for both models.</p><ul>{points(STILL_THERE)}</ul>"
